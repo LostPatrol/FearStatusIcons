@@ -1,0 +1,6 @@
+# Keep editor artifacts and locally built packages out of source control.
+/dist/
+/engine/FSD/Binaries/
+/engine/FSD/Content/
+/engine/FSD/Intermediate/
+/engine/FSD/Saved/
