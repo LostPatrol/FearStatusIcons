@@ -32,8 +32,8 @@ constexpr TCHAR AfflictionPackage[] = TEXT("/Game/FearStatusIcons/PAF_FearStatus
 constexpr TCHAR IconPackage[] = TEXT("/Game/UI/Art/Icons/Icons_Upgrades/Updated_Icons/Icon_Upgrade_Fear");
 // Resample the native state promptly without modifying the effect's actual duration.
 constexpr TCHAR SampleSeconds[] = TEXT("0.10");
-// Match the warm hexagonal styling of the native crowd-control icons.
-const FColor FearBackground(255, 164, 0);
+// Use deep purple for the fear icon's inner hexagon.
+const FColor FearBackground(107, 61, 145);
 
 #include "FearGraph.inl"
 
