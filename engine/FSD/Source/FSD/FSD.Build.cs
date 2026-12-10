@@ -8,7 +8,7 @@ public class FSD : ModuleRules
     {
         PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
         PrivateDependencyModuleNames.AddRange(new[] {
-            "Core", "CoreUObject", "Engine", "UnrealEd", "BlueprintGraph", "KismetCompiler", "AssetRegistry"
+            "Core", "CoreUObject", "Engine", "AIModule", "UnrealEd", "BlueprintGraph", "KismetCompiler", "AssetRegistry"
         });
     }
 }

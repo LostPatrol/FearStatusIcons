@@ -76,6 +76,18 @@ UK2Node_IfThenElse* Branch(UEdGraph* Graph, UEdGraphPin* Exec, UEdGraphPin* Cond
     return Result;
 }
 
+// Store one result for the current pawn before updating its existing affliction.
+UK2Node_AssignmentStatement* Assign(UEdGraph* Graph, UEdGraphPin* Exec, UEdGraphPin* Variable,
+    UEdGraphPin* Value = nullptr)
+{
+    auto* Result = Node<UK2Node_AssignmentStatement>(Graph);
+    Result->AllocateDefaultPins();
+    Wire(Exec, Result, TEXT("execute"));
+    Wire(Variable, Result, TEXT("Variable"));
+    if (Value) Wire(Value, Result, TEXT("Value"));
+    return Result;
+}
+
 // Read the existing native fear field rather than deriving it from locomotion.
 UEdGraphPin* ReadFear(UEdGraph* Graph, UEdGraphPin* Pawn)
 {

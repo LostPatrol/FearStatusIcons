@@ -14,9 +14,15 @@ class AFSDPawn : public APawn
     GENERATED_BODY()
 
 public:
-    // The host's native flee state tracks the actual AI transition.
+    // Native flag set by fear sources. The AI's blackboard owns the flee branch.
     UPROPERTY(BlueprintReadOnly, Transient)
     bool IsFleeing = false;
+};
+
+UCLASS(Abstract, BlueprintType)
+class UDeepPathfinderMovement : public UActorComponent
+{
+    GENERATED_BODY()
 };
 
 UCLASS(Abstract, BlueprintType)

@@ -2,8 +2,11 @@
 #include "FearAuthor.h"
 #include "AssetRegistry/AssetRegistryModule.h"
 #include "AssetRegistry/AssetRegistryState.h"
+#include "BehaviorTree/BlackboardComponent.h"
+#include "Blueprint/AIBlueprintHelperLibrary.h"
 #include "Engine/Blueprint.h"
 #include "HAL/FileManager.h"
+#include "K2Node_AssignmentStatement.h"
 #include "K2Node_CallFunction.h"
 #include "K2Node_CustomEvent.h"
 #include "K2Node_DynamicCast.h"
@@ -11,6 +14,7 @@
 #include "K2Node_IfThenElse.h"
 #include "K2Node_MacroInstance.h"
 #include "K2Node_Self.h"
+#include "K2Node_TemporaryVariable.h"
 #include "K2Node_VariableGet.h"
 #include "Kismet/GameplayStatics.h"
 #include "Kismet/KismetMathLibrary.h"
@@ -32,6 +36,8 @@ constexpr TCHAR AfflictionPackage[] = TEXT("/Game/FearStatusIcons/PAF_FearStatus
 constexpr TCHAR IconPackage[] = TEXT("/Game/UI/Art/Icons/Icons_Upgrades/Updated_Icons/Icon_Upgrade_Fear");
 // Resample the native state promptly without modifying the effect's actual duration.
 constexpr TCHAR SampleSeconds[] = TEXT("0.10");
+// The stock flee task reads this key to enter and clears it on recovery or abort.
+constexpr TCHAR FleeKey[] = TEXT("IsFleeing");
 // Use deep purple for the fear icon's inner hexagon.
 const FColor FearBackground(107, 61, 145);
 
@@ -76,17 +82,42 @@ void SyncPawns(UEdGraph* Graph, UEdGraphPin* Exec, UPawnAffliction* Asset)
     auto* HasAfflictions = Branch(Graph, Then(HasHealth), Valid(Graph, Afflictions));
 
     auto* Alive = Call(Graph, UHealthComponentBase::StaticClass(), TEXT("IsAlive"), nullptr, Health);
-    auto* Desired = Call(Graph, UKismetMathLibrary::StaticClass(), TEXT("BooleanAND"));
-    Wire(Out(Alive), Desired, TEXT("A"));
-    Wire(ReadFear(Graph, Pawn), Desired, TEXT("B"));
+    auto* PawnFleeing = Call(Graph, UKismetMathLibrary::StaticClass(), TEXT("BooleanAND"));
+    Wire(Out(Alive), PawnFleeing, TEXT("A"));
+    Wire(ReadFear(Graph, Pawn), PawnFleeing, TEXT("B"));
+    auto* HasFear = Branch(Graph, Then(HasAfflictions), Out(PawnFleeing));
+
+    // The stock flee task requires pathfinder movement. Fixed enemies can still set both fear flags.
+    auto* Movement = Component(Graph, Pawn, UDeepPathfinderMovement::StaticClass());
+    auto* CanRunFleeTask = Branch(Graph, Then(HasFear), Valid(Graph, Movement));
+    auto* Blackboard = Call(Graph, UAIBlueprintHelperLibrary::StaticClass(), TEXT("GetBlackboard"));
+    Wire(Pawn, Blackboard, TEXT("Target"));
+    auto* HasBlackboard = Branch(Graph, Then(CanRunFleeTask), Valid(Graph, Out(Blackboard)));
+    auto* AIFleeing = Call(Graph, UBlackboardComponent::StaticClass(), TEXT("GetValueAsBool"),
+        nullptr, Out(Blackboard));
+    auto* Key = Call(Graph, UKismetSystemLibrary::StaticClass(), TEXT("MakeLiteralName"));
+    Pin(Key, TEXT("Value"))->DefaultValue = FleeKey;
+    Wire(Out(Key), AIFleeing, TEXT("KeyName"));
+
+    // Join the guarded blackboard read and the paths where the icon must be cleared.
+    auto* Desired = Node<UK2Node_TemporaryVariable>(Graph);
+    Desired->VariableType.PinCategory = UEdGraphSchema_K2::PC_Boolean;
+    Desired->AllocateDefaultPins();
+    auto* Clear = Assign(Graph, Pin(HasFear, TEXT("else")), Desired->GetVariablePin());
+    Wire(Pin(CanRunFleeTask, TEXT("else")), Clear, TEXT("execute"));
+    Wire(Pin(HasBlackboard, TEXT("else")), Clear, TEXT("execute"));
+    Clear->GetValuePin()->DefaultValue = TEXT("false");
+    auto* Read = Assign(Graph, Then(HasBlackboard), Desired->GetVariablePin(), Out(AIFleeing));
+
     auto* Active = Call(Graph, UPawnAfflictionComponent::StaticClass(), TEXT("IsAfflictedBy"), nullptr, Afflictions);
     Pin(Active, TEXT("Affliction"))->DefaultObject = Asset;
     auto* Different = Call(Graph, UKismetMathLibrary::StaticClass(), TEXT("NotEqual_BoolBool"));
-    Wire(Out(Desired), Different, TEXT("A"));
+    Wire(Desired->GetVariablePin(), Different, TEXT("A"));
     Wire(Out(Active), Different, TEXT("B"));
 
-    auto* NeedsUpdate = Branch(Graph, Then(HasAfflictions), Out(Different));
-    auto* Add = Branch(Graph, Then(NeedsUpdate), Out(Desired));
+    auto* NeedsUpdate = Branch(Graph, Then(Read), Out(Different));
+    Wire(Then(Clear), NeedsUpdate, TEXT("execute"));
+    auto* Add = Branch(Graph, Then(NeedsUpdate), Desired->GetVariablePin());
     auto* Push = Call(Graph, UPawnAfflictionComponent::StaticClass(), TEXT("PushAffliction"), Then(Add), Afflictions);
     Pin(Push, TEXT("Affliction"))->DefaultObject = Asset;
     Pin(Push, TEXT("Networked"))->DefaultValue = TEXT("true");
