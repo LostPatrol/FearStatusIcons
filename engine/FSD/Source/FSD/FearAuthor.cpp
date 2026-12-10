@@ -18,6 +18,7 @@
 #include "K2Node_VariableGet.h"
 #include "Kismet/GameplayStatics.h"
 #include "Kismet/KismetMathLibrary.h"
+#include "Kismet/KismetStringLibrary.h"
 #include "Kismet/KismetSystemLibrary.h"
 #include "Kismet2/KismetEditorUtilities.h"
 #include "Misc/PackageName.h"
@@ -38,6 +39,16 @@ constexpr TCHAR IconPackage[] = TEXT("/Game/UI/Art/Icons/Icons_Upgrades/Updated_
 constexpr TCHAR SampleSeconds[] = TEXT("0.10");
 // The stock flee task reads this key to enter and clears it on recovery or abort.
 constexpr TCHAR FleeKey[] = TEXT("IsFleeing");
+// These exact stock classes can set both flee flags while continuing their own AI behavior.
+constexpr const TCHAR* UnaffectedClasses[] = {
+    TEXT("/Game/Critters/Prospector/ENE_Prospector.ENE_Prospector_C"),
+    TEXT("/Game/Enemies/Jelly_Breeder/ENE_JellyBreeder_Normal.ENE_JellyBreeder_Normal_C"),
+    TEXT("/Game/Enemies/Plague/PlagueBreeder/ENE_JellyBreeder_RockpoxPlague.ENE_JellyBreeder_RockpoxPlague_C"),
+    TEXT("/Game/Enemies/Woodlouse/ENE_Woodlouse.ENE_Woodlouse_C"),
+    TEXT("/Game/Enemies/Woodlouse/ENE_Woodlouse_Youngling.ENE_Woodlouse_Youngling_C"),
+    TEXT("/Game/Enemies/InfestationLarva/ENE_InfestationLarva.ENE_InfestationLarva_C"),
+    TEXT("/Game/Enemies/Plague/PlagueLarva/ENE_PlagueLarva.ENE_PlagueLarva_C"),
+};
 // Use deep purple for the fear icon's inner hexagon.
 const FColor FearBackground(107, 61, 145);
 
@@ -71,6 +82,39 @@ UPawnAffliction* MakeAffliction()
     return Asset;
 }
 
+// Match exact stock class paths without loading enemy assets or excluding their subclasses.
+UEdGraphPin* SupportsFearIcon(UEdGraph* Graph, UEdGraphPin* Pawn)
+{
+    auto* Class = Call(Graph, UGameplayStatics::StaticClass(), TEXT("GetObjectClass"));
+    Wire(Pawn, Class, TEXT("Object"));
+    auto* SoftClass = Call(Graph, UKismetSystemLibrary::StaticClass(), TEXT("Conv_ClassToSoftClassReference"));
+    Wire(Out(Class), SoftClass, TEXT("Class"));
+    auto* Path = Call(Graph, UKismetSystemLibrary::StaticClass(), TEXT("Conv_SoftClassReferenceToString"));
+    Wire(Out(SoftClass), Path, TEXT("SoftClassReference"));
+
+    UEdGraphPin* Excluded = nullptr;
+    for (const TCHAR* ClassPath : UnaffectedClasses)
+    {
+        auto* Match = Call(Graph, UKismetStringLibrary::StaticClass(), TEXT("EqualEqual_StrStr"));
+        Wire(Out(Path), Match, TEXT("A"));
+        Pin(Match, TEXT("B"))->DefaultValue = ClassPath;
+        if (Excluded)
+        {
+            auto* Either = Call(Graph, UKismetMathLibrary::StaticClass(), TEXT("BooleanOR"));
+            Wire(Excluded, Either, TEXT("A"));
+            Wire(Out(Match), Either, TEXT("B"));
+            Excluded = Out(Either);
+        }
+        else
+        {
+            Excluded = Out(Match);
+        }
+    }
+    auto* Allowed = Call(Graph, UKismetMathLibrary::StaticClass(), TEXT("Not_PreBool"));
+    Wire(Excluded, Allowed, TEXT("A"));
+    return Out(Allowed);
+}
+
 // Mirror only changes into the actor's existing replicated affliction list.
 void SyncPawns(UEdGraph* Graph, UEdGraphPin* Exec, UPawnAffliction* Asset)
 {
@@ -98,6 +142,7 @@ void SyncPawns(UEdGraph* Graph, UEdGraphPin* Exec, UPawnAffliction* Asset)
     auto* Key = Call(Graph, UKismetSystemLibrary::StaticClass(), TEXT("MakeLiteralName"));
     Pin(Key, TEXT("Value"))->DefaultValue = FleeKey;
     Wire(Out(Key), AIFleeing, TEXT("KeyName"));
+    auto* Eligible = Branch(Graph, Then(HasBlackboard), Out(AIFleeing));
 
     // Join the guarded blackboard read and the paths where the icon must be cleared.
     auto* Desired = Node<UK2Node_TemporaryVariable>(Graph);
@@ -106,8 +151,9 @@ void SyncPawns(UEdGraph* Graph, UEdGraphPin* Exec, UPawnAffliction* Asset)
     auto* Clear = Assign(Graph, Pin(HasFear, TEXT("else")), Desired->GetVariablePin());
     Wire(Pin(CanRunFleeTask, TEXT("else")), Clear, TEXT("execute"));
     Wire(Pin(HasBlackboard, TEXT("else")), Clear, TEXT("execute"));
+    Wire(Pin(Eligible, TEXT("else")), Clear, TEXT("execute"));
     Clear->GetValuePin()->DefaultValue = TEXT("false");
-    auto* Read = Assign(Graph, Then(HasBlackboard), Desired->GetVariablePin(), Out(AIFleeing));
+    auto* Read = Assign(Graph, Then(Eligible), Desired->GetVariablePin(), SupportsFearIcon(Graph, Pawn));
 
     auto* Active = Call(Graph, UPawnAfflictionComponent::StaticClass(), TEXT("IsAfflictedBy"), nullptr, Afflictions);
     Pin(Active, TEXT("Affliction"))->DefaultObject = Asset;
