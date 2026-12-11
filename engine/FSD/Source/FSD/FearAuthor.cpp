@@ -39,8 +39,8 @@ constexpr TCHAR IconPackage[] = TEXT("/Game/UI/Art/Icons/Icons_Upgrades/Updated_
 constexpr TCHAR SampleSeconds[] = TEXT("0.10");
 // The stock flee task reads this key to enter and clears it on recovery or abort.
 constexpr TCHAR FleeKey[] = TEXT("IsFleeing");
-// These exact stock classes can set both flee flags while continuing their own AI behavior.
-constexpr const TCHAR* UnaffectedClasses[] = {
+// Suppress the icon for these exact stock classes regardless of the fear source.
+constexpr const TCHAR* ExcludedClasses[] = {
     TEXT("/Game/Critters/Prospector/ENE_Prospector.ENE_Prospector_C"),
     TEXT("/Game/Enemies/Jelly_Breeder/ENE_JellyBreeder_Normal.ENE_JellyBreeder_Normal_C"),
     TEXT("/Game/Enemies/Plague/PlagueBreeder/ENE_JellyBreeder_RockpoxPlague.ENE_JellyBreeder_RockpoxPlague_C"),
@@ -48,6 +48,12 @@ constexpr const TCHAR* UnaffectedClasses[] = {
     TEXT("/Game/Enemies/Woodlouse/ENE_Woodlouse_Youngling.ENE_Woodlouse_Youngling_C"),
     TEXT("/Game/Enemies/InfestationLarva/ENE_InfestationLarva.ENE_InfestationLarva_C"),
     TEXT("/Game/Enemies/Plague/PlagueLarva/ENE_PlagueLarva.ENE_PlagueLarva_C"),
+    TEXT("/Game/Enemies/Spider/TankBoss/BossTwins/ENE_Spider_Boss_TwinA.ENE_Spider_Boss_TwinA_C"),
+    TEXT("/Game/Enemies/Spider/TankBoss/BossTwins/ENE_Spider_Boss_TwinB.ENE_Spider_Boss_TwinB_C"),
+    TEXT("/Game/Enemies/Spider/TankBoss/BossHeavy/ENE_Spider_Boss_Heavy.ENE_Spider_Boss_Heavy_C"),
+    TEXT("/Game/GameElements/GameEvents/CoreRift/BP_CoreRift.BP_CoreRift_C"),
+    TEXT("/Game/GameElements/GameEvents/CoreRift/BP_RiftCrystal.BP_RiftCrystal_C"),
+    TEXT("/Game/GameElements/Missions/Warnings/CoreCorruption/BP_CoreCorruption_Crystal.BP_CoreCorruption_Crystal_C"),
 };
 // Use deep purple for the fear icon's inner hexagon.
 const FColor FearBackground(107, 61, 145);
@@ -93,7 +99,7 @@ UEdGraphPin* SupportsFearIcon(UEdGraph* Graph, UEdGraphPin* Pawn)
     Wire(Out(SoftClass), Path, TEXT("SoftClassReference"));
 
     UEdGraphPin* Excluded = nullptr;
-    for (const TCHAR* ClassPath : UnaffectedClasses)
+    for (const TCHAR* ClassPath : ExcludedClasses)
     {
         auto* Match = Call(Graph, UKismetStringLibrary::StaticClass(), TEXT("EqualEqual_StrStr"));
         Wire(Out(Path), Match, TEXT("A"));
