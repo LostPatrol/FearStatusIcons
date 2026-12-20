@@ -35,8 +35,8 @@ constexpr TCHAR InitPackage[] = TEXT("/Game/FearStatusIcons/InitCave");
 constexpr TCHAR AfflictionPackage[] = TEXT("/Game/FearStatusIcons/PAF_FearStatusIcons");
 // The native Fear weapon upgrade category uses this texture in Season 07.
 constexpr TCHAR IconPackage[] = TEXT("/Game/UI/Art/Icons/Icons_Upgrades/Updated_Icons/Icon_Upgrade_Fear");
-// A second hit can kill a fleeing enemy between 100 ms samples. Check at 30 Hz.
-constexpr TCHAR SampleSeconds[] = TEXT("0.033333");
+// Poll the host AI at 10 Hz. Each pass visits every FSDPawn in the world.
+constexpr TCHAR SampleSeconds[] = TEXT("0.10");
 // The stock flee task reads this key to enter and clears it on recovery or abort.
 constexpr TCHAR FleeKey[] = TEXT("IsFleeing");
 // Suppress the icon for these exact stock classes regardless of the fear source.

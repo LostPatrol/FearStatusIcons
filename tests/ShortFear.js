@@ -1,5 +1,4 @@
-// DRGTestKit, solo sandbox. Exercise two stock damage components without
-// setting enemy flags, changing fear factors or calling StartFleeing.
+// DRGTestKit solo sandbox. Keep natural recovery separate from the lethal timing experiment.
 async function scenario(ctx) {
     const {pawn, pc} = ctx.peer;
     const inv = get(pawn, 'InventoryComponent');
@@ -21,7 +20,10 @@ async function scenario(ctx) {
     }
 
     const results = [];
-    for (let i = 0; i < 32; ++i) {
+    const timedTrials = 32;
+    for (let i = 0; i < timedTrials + 8; ++i) {
+        const natural = i >= timedTrials;
+        const direct = i >= timedTrials + 6;
         const source = sources[i % sources.length];
         await place(ctx, {type: 'Grunt', at: [550, 0, 120], ai: true});
         const x = ctx.groups.Grunt[0];
@@ -35,33 +37,57 @@ async function scenario(ctx) {
         assert(tasks.length && !get(x, 'IsFleeing') && !call(status, 'IsAfflictedBy', marker), 'fresh target', i);
         const hit = c => call(c, 'DamageTarget', x, CallFunction(x, 'K2_GetActorLocation'), body, null, -1);
         const now = () => Math.round(CallFunction(statics, 'GetTimeSeconds', pc) * 1000);
-        const result = {i, source: name(source), delay: i % 8 < 2 ? 300 : 50};
-        const start = guard(() => { hit(source); return now(); });
-        // Vary only the time of the lethal follow-up. A failed roll is a negative control.
+        const delay = natural ? null : (i % 8 < 2 ? 300 : 50);
+        const result = {i, source: direct ? 'Server_FearTarget' : name(source), delay};
+        const start = guard(() => {
+            if (direct) call(gun, 'Server_FearTarget', x);
+            else hit(source);
+            return now();
+        });
         await until(() => {
             const elapsed = now() - start;
             if (!CallFunction(health, 'IsAlive')) throw Error('Unexpected early death');
-            if (get(x, 'IsFleeing') && CallFunction(board, 'GetValueAsBool', 'IsFleeing')) {
-                result.fear ??= elapsed;
+            const pawnFlag = get(x, 'IsFleeing');
+            const boardFlag = CallFunction(board, 'GetValueAsBool', 'IsFleeing');
+            const running = tasks.some(t => CallFunction(t, 'IsTaskExecuting'));
+            const marked = CallFunction(status, 'IsAfflictedBy', marker);
+            if (pawnFlag && boardFlag) result.fear ??= elapsed;
+            if (running) {
+                result.task ??= elapsed;
+                result.lastTask = elapsed;
+                if (marked) result.duringTask ??= elapsed;
+                if (!pawnFlag || !boardFlag) result.flagMismatch ??= elapsed;
             }
-            if (tasks.some(t => CallFunction(t, 'IsTaskExecuting'))) result.task ??= elapsed;
-            if (CallFunction(status, 'IsAfflictedBy', marker)) result.icon ??= elapsed;
+            if (marked) result.icon ??= elapsed;
+            if (natural) {
+                // The pawn flag can stay set after the task has cleared its blackboard.
+                if (running || boardFlag || elapsed < 1500 || elapsed - (result.lastTask ?? 0) < 300) return false;
+                result.retained = marked;
+                return true;
+            }
             if (elapsed < result.delay) return false;
             result.end = elapsed;
             hit(followUp);
             return true;
-        }, 'observe fear before follow-up', 2000, 5);
-        await wait(50);
-        assert(!name(x) || !CallFunction(health, 'IsAlive'), 'lethal follow-up', i);
+        }, 'observe fear ' + i, natural ? 18000 : 2000, natural ? 20 : 5);
+        if (!natural) {
+            await wait(50);
+            assert(!name(x) || !CallFunction(health, 'IsAlive'), 'lethal follow-up', i);
+        }
         log('trial', result);
         results.push(result);
         await clearGroup(ctx, 'Grunt');
     }
     const fleeing = results.filter(r => r.task != null);
-    const missed = fleeing.filter(r => r.icon == null);
+    const natural = fleeing.filter(r => r.delay == null);
+    // A lethal hit inside one 100 ms interval can precede the first sample.
+    const short = fleeing.filter(r => r.delay === 50 && r.end < 100);
+    const missed = fleeing.filter(r => r.duringTask == null && !short.includes(r));
     const falseIcons = results.filter(r => r.fear == null && r.icon != null);
-    const short = fleeing.filter(r => r.end <= 80);
-    log('summary', {trials: results.length, fleeing: fleeing.length, short: short.length, missed, falseIcons});
-    assert(short.length > 0, 'at least one short escape', short.length);
-    assert(!missed.length && !falseIcons.length, 'fear icons match native fear', {missed, falseIcons});
+    const retained = results.filter(r => r.retained);
+    const flagMismatch = fleeing.filter(r => r.flagMismatch != null);
+    log('summary', {natural: natural.length, short: short.length, shortMisses: short.filter(r => r.icon == null).length,
+        missed, falseIcons, retained, flagMismatch});
+    assert(natural.length > 0 && short.length > 0, 'natural and interrupted fear observed', [natural.length, short.length]);
+    assert(!missed.length && !falseIcons.length && !retained.length, 'fear icons follow the AI', {missed, falseIcons, retained});
 }

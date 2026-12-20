@@ -8,7 +8,7 @@ Adds a purple fear icon to enemy health bars in Deep Rock Galactic. The icon fol
 
 Import the release ZIP into MINT. For co-op, install the same version on the host and all clients. The host checks the enemy AI and sends the icon to the team. Installing only on a client leaves it without that signal.
 
-In a solo mission, try a Praetorian with the Coil Gun's Fear Trajectory or the Thunderhead's Suppressive Fire upgrade. A very brief escape can end before a frame or network update shows the icon.
+In a solo mission, try a Praetorian with the Coil Gun's Fear Trajectory or the Thunderhead's Suppressive Fire upgrade. Keep the fleeing enemy in your sights. The icon appears on the game's target health bar and disappears with it. A very brief escape can end before the next check or network update.
 
 ## Build
 
