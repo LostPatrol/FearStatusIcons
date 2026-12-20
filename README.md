@@ -1,13 +1,14 @@
-<!-- Describe the fear status icon and its multiplayer installation. -->
 ![Fear Status Icons cover](docs/cover.png)
 
 # Fear Status Icons
 
-Shows a small fear hexagon alongside the other status icons on enemy health bars in Deep Rock Galactic. The host checks the native pawn flag and AI blackboard on enemies with pathfinder movement. The icon clears when the AI clears its flee flag.
+Adds a purple fear icon to enemy health bars in Deep Rock Galactic. The icon follows the enemy's flee state, regardless of which weapon or perk caused it. A hit with a chance to cause fear only shows the icon when fear takes effect.
 
 ## Install
 
-Download the release ZIP and import it into MINT on the host and all clients. For solo play, install the same ZIP on your own game. The release targets Windows Steam Season 07 build `27284476`.
+Import the release ZIP into MINT. For co-op, install the same version on the host and all clients. The host checks the enemy AI and sends the icon to the team. Installing only on a client leaves it without that signal.
+
+In a solo mission, try a Praetorian with the Coil Gun's Fear Trajectory or the Thunderhead's Suppressive Fire upgrade. A very brief escape can end before a frame or network update shows the icon.
 
 ## Build
 

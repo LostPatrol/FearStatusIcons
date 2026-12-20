@@ -1,0 +1,15 @@
+{
+  "project": "FearStatusIcons",
+  "mission": "Sandbox",
+  "mode": "Full",
+  "god": true,
+  "install": {
+    "Host": {
+      "character": "Gunner",
+      "paks": [
+        "../dist/FearStatusIcons_P.pak"
+      ]
+    }
+  },
+  "script": "ShortFear.js"
+}

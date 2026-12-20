@@ -35,8 +35,8 @@ constexpr TCHAR InitPackage[] = TEXT("/Game/FearStatusIcons/InitCave");
 constexpr TCHAR AfflictionPackage[] = TEXT("/Game/FearStatusIcons/PAF_FearStatusIcons");
 // The native Fear weapon upgrade category uses this texture in Season 07.
 constexpr TCHAR IconPackage[] = TEXT("/Game/UI/Art/Icons/Icons_Upgrades/Updated_Icons/Icon_Upgrade_Fear");
-// Resample the native state promptly without modifying the effect's actual duration.
-constexpr TCHAR SampleSeconds[] = TEXT("0.10");
+// A second hit can kill a fleeing enemy between 100 ms samples. Check at 30 Hz.
+constexpr TCHAR SampleSeconds[] = TEXT("0.033333");
 // The stock flee task reads this key to enter and clears it on recovery or abort.
 constexpr TCHAR FleeKey[] = TEXT("IsFleeing");
 // Suppress the icon for these exact stock classes regardless of the fear source.
@@ -173,6 +173,8 @@ void SyncPawns(UEdGraph* Graph, UEdGraphPin* Exec, UPawnAffliction* Asset)
     auto* Push = Call(Graph, UPawnAfflictionComponent::StaticClass(), TEXT("PushAffliction"), Then(Add), Afflictions);
     Pin(Push, TEXT("Affliction"))->DefaultObject = Asset;
     Pin(Push, TEXT("Networked"))->DefaultValue = TEXT("true");
+    // Send a newly added icon before a quick follow-up hit can remove it.
+    Call(Graph, AActor::StaticClass(), TEXT("ForceNetUpdate"), Then(Push), Pawn);
     auto* Pop = Call(Graph, UPawnAfflictionComponent::StaticClass(), TEXT("PopAffliction"),
         Pin(Add, TEXT("else")), Afflictions);
     Pin(Pop, TEXT("Affliction"))->DefaultObject = Asset;
